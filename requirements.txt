@@ -1,0 +1,9 @@
+flet==1.1.4
+flet-desktop==1.1.4
+flet-shadcn-ui==1.1.4
+peewee>=3.17.0
+openpyxl>=3.1.2
+pyzipper>=0.3.6
+pystray>=0.19.5
+pillow>=10.0.0
+pyinstaller>=6.0.0
