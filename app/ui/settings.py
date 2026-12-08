@@ -12,7 +12,7 @@ from app.services.helpers import (APP_VERSION, current_totp, decrypt_secret,
                                   encrypt_secret, gen_random_totp_secret,
                                   gen_totp_qr, verify_totp, log_op, set_setting)
 from app.ui.crud import crud_view
-from app.ui.widgets import Field, confirm, style_field
+from app.ui.widgets import Field, confirm, snack, style_field
 from app.utils.autostart import set_autostart
 
 
@@ -88,15 +88,27 @@ def _actions(*buttons, align="end"):
 
 def build(page: ft.Page, apply_theme):
     # ================= 通用设置 =================
+    # 网页版（浏览器）没有托盘和开机自启概念，两项仅桌面版可用
+    _web = bool(getattr(page, "web", False))
+
+    def _autostart_change(e):
+        if _web:  # 双保险：即使绕过禁用态也不写注册表
+            snack(page, "网页版不支持开机自启", error=True)
+            return
+        set_setting("app.autostart", "1" if e.control.value else "0")
+        set_autostart(e.control.value)
+        log_op("settings", "update", detail="开机启动切换")
+        _msg(page, "已保存")
+
     autostart_sw = ft.Switch(
         value=SysConfig.get_value("app.autostart", "0") == "1",
-        on_change=lambda e: (
-            set_setting("app.autostart", "1" if e.control.value else "0"),
-            set_autostart(e.control.value),
-            log_op("settings", "update", detail="开机启动切换"),
-            _msg(page, "已保存")))
+        disabled=_web,
+        tooltip="网页版不支持开机自启" if _web else None,
+        on_change=_autostart_change)
     tray_sw = ft.Switch(
         value=SysConfig.get_value("app.tray", "1") == "1",
+        disabled=_web,
+        tooltip="网页版不支持托盘常驻" if _web else None,
         on_change=lambda e: (
             set_setting("app.tray", "1" if e.control.value else "0"),
             _msg(page, "已保存，重启软件后生效")))

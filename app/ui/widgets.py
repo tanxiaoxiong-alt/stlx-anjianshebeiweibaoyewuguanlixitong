@@ -690,9 +690,11 @@ def attachment_dialog(page: ft.Page, biz_type: str, biz_id: int,
                                  size=11),
                 trailing=ft.Row([
                     ft.IconButton(ft.Icons.OPEN_IN_NEW, tooltip="打开文件",
-                                  on_click=lambda e, p=full: os.startfile(p)),
+                                  on_click=lambda e, p=full, n=a.file_name:
+                                  _open_attachment(p, n)),
                     ft.IconButton(ft.Icons.FOLDER_OPEN, tooltip="打开所在文件夹",
-                                  on_click=lambda e, p=full: os.startfile(os.path.dirname(p))),
+                                  on_click=lambda e, p=full:
+                                  _open_attach_folder(p)),
                     ft.IconButton(ft.Icons.DELETE, tooltip="删除",
                                   on_click=lambda e, aid=a.id, fn=a.file_path:
                                   _confirm_delete_attachment(aid, fn)),
@@ -708,8 +710,35 @@ def attachment_dialog(page: ft.Page, biz_type: str, biz_id: int,
         except OSError:
             pass
 
+    async def _open_attachment(full_path, file_name):
+        # 网页版（浏览器）没有本地文件句柄：下载到用户机器后自行打开
+        if bool(getattr(page, "web", False)):
+            try:
+                with open(full_path, "rb") as fh:
+                    data = fh.read()
+                await picker.save_file(file_name=file_name, src_bytes=data)
+                snack(page, "附件已开始下载，下载后即可打开")
+            except Exception:
+                snack(page, "附件下载失败", error=True)
+        else:
+            try:
+                os.startfile(full_path)
+            except OSError:
+                snack(page, "打开失败：文件可能已被移动", error=True)
+
+    def _open_attach_folder(full_path):
+        # 网页版无“所在文件夹”概念，提示改用下载
+        if bool(getattr(page, "web", False)):
+            snack(page, "网页版无本地文件夹，请点「打开文件」下载后查看")
+            return
+        try:
+            os.startfile(os.path.dirname(full_path))
+        except OSError:
+            snack(page, "打开文件夹失败", error=True)
+
     async def upload_files(e):
-        files = await picker.pick_files(allow_multiple=False)
+        # with_data=True：网页模式下 path 为 None，文件内容随 bytes 返回
+        files = await picker.pick_files(allow_multiple=False, with_data=True)
         if not files:
             return
         f = files[0]
@@ -717,10 +746,18 @@ def attachment_dialog(page: ft.Page, biz_type: str, biz_id: int,
             sub = os.path.join(biz_type, str(biz_id))
             os.makedirs(os.path.join(ATTACH_DIR, sub), exist_ok=True)
             rel = os.path.join(sub, f"{datetime.datetime.now():%Y%m%d%H%M%S%f}_{f.name}")
-            shutil.copy(f.path, os.path.join(ATTACH_DIR, rel))
+            dest = os.path.join(ATTACH_DIR, rel)
+            if getattr(f, "bytes", None):
+                with open(dest, "wb") as out:
+                    out.write(f.bytes)
+            elif f.path:
+                shutil.copy(f.path, dest)
+            else:
+                snack(page, "上传失败：无法读取所选文件", error=True)
+                return
             Attachment.create(biz_type=biz_type, biz_id=biz_id, file_name=f.name,
                               file_path=rel,
-                              file_size=f.size or os.path.getsize(f.path))
+                              file_size=f.size or os.path.getsize(dest))
         except Exception as ex:
             snack(page, f"上传失败：{ex}")
             return

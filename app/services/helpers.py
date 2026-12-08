@@ -1,6 +1,7 @@
 """通用工具：密码哈希、编号生成、操作日志、周期日期计算、Excel 导入导出、打印"""
 import datetime
 import hashlib
+import io
 import os
 import tempfile
 import webbrowser
@@ -202,8 +203,8 @@ def days_until(d: datetime.date) -> int:
 
 
 # ---------- Excel 导出 ----------
-def export_excel(path: str, headers: list, rows: list) -> str:
-    print(f"[EXPORT] path={path}, headers={headers}, rows={len(rows)}")
+def export_excel_bytes(headers: list, rows: list) -> bytes:
+    """在内存中生成 xlsx 字节流（网页版下载/桌面版共用）"""
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "导出数据"
@@ -211,7 +212,18 @@ def export_excel(path: str, headers: list, rows: list) -> str:
     for row in rows:
         ws.append([fmt_date(c) if isinstance(c, (datetime.date, datetime.datetime)) else c
                    for c in row])
-    wb.save(path)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def export_excel(path: str, headers: list, rows: list) -> str:
+    print(f"[EXPORT] path={path}, headers={headers}, rows={len(rows)}")
+    data = export_excel_bytes(headers, rows)
+    if not data:
+        raise RuntimeError("Excel 生成结果为空")
+    with open(path, "wb") as f:
+        f.write(data)
     size = os.path.getsize(path)
     print(f"[EXPORT] saved size={size}")
     if size == 0:
@@ -219,8 +231,8 @@ def export_excel(path: str, headers: list, rows: list) -> str:
     return path
 
 
-def export_print_html(title: str, headers: list, rows: list) -> str:
-    """生成可打印 HTML（浏览器中打印/另存为 PDF）"""
+def export_print_html_bytes(title: str, headers: list, rows: list) -> bytes:
+    """内存中生成可打印 HTML 字节流（网页版下载后打印/另存 PDF）"""
     th = "".join(f"<th>{h}</th>" for h in headers)
     trs = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
     html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>{title}</title>
@@ -230,10 +242,15 @@ th,td{{border:1px solid #666;padding:6px 8px}}th{{background:#eee}}</style></hea
 <body><h2>{title}</h2><table><tr>{th}</tr>{trs}</table>
 <p style="text-align:right;font-size:12px">导出时间：{datetime.datetime.now():%Y-%m-%d %H:%M}</p>
 <script>window.onload=()=>window.print()</script></body></html>"""
+    return html.encode("utf-8")
+
+
+def export_print_html(title: str, headers: list, rows: list) -> str:
+    """生成可打印 HTML 并用默认浏览器打开（桌面版专用）"""
     safe_title = "".join("_" if ch in r'\/:*?"<>|' else ch for ch in title)
     path = os.path.join(tempfile.gettempdir(), f"{safe_title}.html")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(html)
+    with open(path, "wb") as f:
+        f.write(export_print_html_bytes(title, headers, rows))
     webbrowser.open(f"file:///{path}")
     return path
 

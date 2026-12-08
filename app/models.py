@@ -7,7 +7,10 @@ from peewee import (
 )
 from app.paths import DB_PATH
 
-db = SqliteDatabase(DB_PATH, pragmas={"foreign_keys": 1})
+# WAL + busy_timeout：Win 桌面版与网页版同时运行时共用同一数据库文件，
+# 一写多读互不阻塞；写冲突时最多等待 5 秒而非直接 "database is locked"
+db = SqliteDatabase(DB_PATH, pragmas={
+    "foreign_keys": 1, "journal_mode": "wal", "busy_timeout": 5000})
 
 
 class BaseModel(Model):

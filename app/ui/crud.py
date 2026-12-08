@@ -1,6 +1,9 @@
 """通用 CRUD 列表视图：搜索、新增、编辑、删除、Excel 导入导出、打印、附件"""
 import datetime
 import json
+import os
+import tempfile
+import time
 
 import flet as ft
 import openpyxl
@@ -59,7 +62,9 @@ def fit_widths(page, weights: list, reserved: int = 0) -> list:
     return [max(48, int(budget * w / total)) for w in weights]
 
 
-def _cell(v, width: int, ftype: str = "text") -> ft.Control:
+def _cell(v, width: int, ftype: str = "text", on_tap=None) -> ft.Control:
+    """数据单元格。on_tap 可选：挂到 DataCell 上实现「单击行高亮、双击打开
+    编辑」——不能改用 DataRow.on_select_change，它会让每行前面长出 checkbox。"""
     txt = helpers.fmt_date(v) if v is not None else ""
     if not txt:
         txt = "-"
@@ -67,7 +72,8 @@ def _cell(v, width: int, ftype: str = "text") -> ft.Control:
         ft.Text(txt, size=13, no_wrap=True, max_lines=1,
                 overflow=ft.TextOverflow.ELLIPSIS, tooltip=txt),
         width=width,
-        clip_behavior=ft.ClipBehavior.HARD_EDGE))
+        clip_behavior=ft.ClipBehavior.HARD_EDGE),
+        on_tap=on_tap)
 
 
 # 列表行内附件图标：有附件时高亮为醒目的大红，无附件保持默认灰
@@ -251,7 +257,11 @@ def crud_view(page: ft.Page, *, model, title: str, module: str, fields: list,
                     ref_ids = [r.id for r in f.ref_model.select().where(
                         f.ref_model.name.contains(state["q"]))]
                     if ref_ids:
-                        fk_field = f"{f.key}_id"
+                        # 兼容两种命名：常规外键列是 `{key}_id`；调派记录这类
+                        # 直接以列名作 key 的（personnel_id 不关联 Personnel），
+                        # field key 本身就是数据库列，禁止再拼一次 _id
+                        fk_field = f.key if hasattr(model, f.key) \
+                            else f"{f.key}_id"
                         if hasattr(model, fk_field):
                             conds.append(getattr(model, fk_field).in_(ref_ids))
             if conds:
@@ -261,6 +271,37 @@ def crud_view(page: ft.Page, *, model, title: str, module: str, fields: list,
         return q.order_by(*(order_by or [model.id.desc()]))
 
     # ---------- 表格 ----------
+    # 主列表行交互：单击高亮、双击打开编辑。
+    # - 不用 DataRow.on_select_change：Flet 文档明确它会“给每行行首长出
+    #   checkbox”，用户没勾选需求，不能引入这列。
+    # - 用 DataCell.on_tap：每次单击都会上报；在回调里判断两次点击是否
+    #   同一行且间隔 < _DBL_TAP_MS 来识别双击（不依赖 on_double_tap 的
+    #   手势竞争，更稳）。
+    # - 单击只改 row.selected 再 page.update()，不调 refresh()（重画列表
+    #   会重建控件树，可能把手势判定打断）。
+    _DBL_TAP_MS = 350
+    row_map = {}   # {记录id: DataRow} 当前页行对象，供选中态即时更新
+    _last_tap = {"id": None, "t": 0.0}
+
+    def _select_row(rec_id):
+        for rid, row in row_map.items():
+            row.selected = (rid == rec_id)
+
+    def _row_tap(rec, e=None):
+        now = time.monotonic()
+        is_double = (_last_tap["id"] == rec.id and
+                     (now - _last_tap["t"]) * 1000 < _DBL_TAP_MS)
+        _last_tap["id"] = rec.id
+        _last_tap["t"] = now
+        state["highlight_id"] = rec.id   # 高亮（翻页/重查后仍保持）
+        _select_row(rec.id)
+        try:
+            page.update()
+        except Exception:
+            pass
+        if is_double:
+            open_edit(rec)
+
     def render_rows():
         # 分页加载：只按当前页取数（LIMIT/OFFSET），避免一次性把全部记录读进内存
         page_size = helpers.get_page_size()
@@ -271,6 +312,7 @@ def crud_view(page: ft.Page, *, model, title: str, module: str, fields: list,
             state["page"] = max_page
         recs = query().limit(page_size).offset(state["page"] * page_size)
         rows = []
+        row_map.clear()   # 行对象与数据页一起重建，单击高亮只作用于当前页
         # 附件数按 biz_id 一次分组查完，供附件图标着色（有附件高亮为红色）
         attach_counts = {}
         rec_ids = [r.id for r in recs]
@@ -304,7 +346,8 @@ def crud_view(page: ft.Page, *, model, title: str, module: str, fields: list,
                     v = f.formatter(r)
                 elif f.ftype == "choice" and f.options:
                     v = dict((str(k), lbl) for k, lbl in f.options).get(str(v), v)
-                cells.append(_cell(v, col_w.get(f.key, 100), f.ftype))
+                cells.append(_cell(v, col_w.get(f.key, 100), f.ftype,
+                                   on_tap=lambda e, rec=r: _row_tap(rec)))
             n = attach_counts.get(r.id, 0)
             actions = [
                 row_icon_button(ft.Icons.EDIT, "编辑",
@@ -319,11 +362,13 @@ def crud_view(page: ft.Page, *, model, title: str, module: str, fields: list,
             ]
             if extra_row_actions:
                 actions = extra_row_actions(r, page, refresh) + actions
-            rows.append(ft.DataRow(
+            row = ft.DataRow(
                 selected=r.id == state.get("highlight_id"),
                 cells=cells + [ft.DataCell(ft.Container(
                     ft.Row(actions, tight=True, spacing=4), width=_act_w,
-                    clip_behavior=ft.ClipBehavior.HARD_EDGE))]))
+                    clip_behavior=ft.ClipBehavior.HARD_EDGE))])
+            row_map[r.id] = row   # 登记当前页行对象：单击时即时更新选中背景
+            rows.append(row)
         return rows, total
 
     # 操作列固定预留（extra_row_actions 会追加按钮，多留一档）
@@ -588,26 +633,43 @@ def crud_view(page: ft.Page, *, model, title: str, module: str, fields: list,
 
     async def do_export(e):
         export_meta["mode"] = "excel"
-        result = await picker_export.save_file("xlsx",
-            file_name=f"{title}_{datetime.datetime.now():%Y%m%d_%H%M%S}.xlsx")
-        if not result:
-            return
+        _web = bool(getattr(page, "web", False))
         try:
             recs = query()
             headers = [f.label for f in fields]
             rows = [_export_row(r, fields) for r in recs]
-            helpers.export_excel(result, headers, rows)
+            data = helpers.export_excel_bytes(headers, rows)
+            fname = f"{title}_{datetime.datetime.now():%Y%m%d_%H%M%S}.xlsx"
+            if _web:
+                # 网页版：save_file 不返回本地路径，直接把字节流交给浏览器下载
+                await picker_export.save_file(file_name=fname, src_bytes=data)
+            else:
+                result = await picker_export.save_file("xlsx", file_name=fname)
+                if not result:      # 用户在对话框中取消
+                    return
+                with open(result, "wb") as f:
+                    f.write(data)
             log_op(module, "export", detail=f"导出{title} {len(rows)}条")
             snack(page, f"已导出 {len(rows)} 条记录")
         except Exception as ex:
             snack(page, f"导出失败：{ex}")
 
-    def do_print(e):
+    async def do_print(e):
         recs = query()
         headers = [f.label for f in col_fields]
         rows = [_export_row(r, col_fields) for r in recs]
-        helpers.export_print_html(title, headers, rows)
-        snack(page, "已生成打印页面（浏览器中可另存为 PDF）")
+        if bool(getattr(page, "web", False)):
+            # 网页版：下载 HTML 文件，下载后在浏览器打开即可打印/另存 PDF
+            data = helpers.export_print_html_bytes(title, headers, rows)
+            fname = f"{title}_{datetime.datetime.now():%Y%m%d_%H%M%S}.html"
+            try:
+                await picker_export.save_file(file_name=fname, src_bytes=data)
+                snack(page, "打印文件已开始下载，下载后在浏览器打开即可打印/另存 PDF")
+            except Exception as ex:
+                snack(page, f"打印失败：{ex}")
+        else:
+            helpers.export_print_html(title, headers, rows)
+            snack(page, "已生成打印页面（浏览器中可另存为 PDF）")
 
     def do_import(path):
         wb = openpyxl.load_workbook(path)
@@ -655,13 +717,31 @@ def crud_view(page: ft.Page, *, model, title: str, module: str, fields: list,
 
     async def pick_import(e):
         # flet 1.x：await pick_files 直接返回所选文件，on_result 回调已失效
+        # with_data=True：网页模式下 path 为 None，文件内容随 bytes 一并返回
         files = await picker_import.pick_files(
             file_type=ft.FilePickerFileType.CUSTOM,
-            allowed_extensions=["xlsx"], allow_multiple=False)
+            allowed_extensions=["xlsx"], allow_multiple=False, with_data=True)
         if not files:
             return
+        f = files[0]
         try:
-            do_import(files[0].path)
+            if getattr(f, "bytes", None):
+                # 网页版：字节流落盘为临时文件，复用与桌面版同一套导入逻辑
+                tmp = os.path.join(tempfile.gettempdir(),
+                                   f"vms_import_{datetime.datetime.now():%Y%m%d%H%M%S}.xlsx")
+                with open(tmp, "wb") as out:
+                    out.write(f.bytes)
+                try:
+                    do_import(tmp)
+                finally:
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+            elif f.path:
+                do_import(f.path)
+            else:
+                snack(page, "导入失败：无法读取所选文件", error=True)
         except Exception as ex:
             snack(page, f"导入失败：{ex}")
 

@@ -29,6 +29,86 @@ python run.py
 - 登录初始密码：`123456`（可在"系统设置 → 通用设置"中修改）
 - 数据库/备份加密密码：`Nas1584131421`（可在"系统设置"中修改，用于备份 zip 加密）
 
+## 网页版（浏览器访问，与 Win 桌面版并存）
+
+```bash
+python run_web.py          # 默认 0.0.0.0:8550，局域网内任意设备的浏览器可用
+./启动网页版.sh            # Linux/macOS 启动脚本
+```
+
+- 同一套代码、同一份数据（`data/vms.db`），桌面版与网页版可同时运行，
+  数据库已启用 WAL + busy_timeout，两端同时读写不会锁库
+- Excel 导入/导出、打印/PDF、附件在网页版均为**浏览器下载**
+- 系统设置中「开机自动启动」「托盘常驻」仅桌面版可用，网页版自动置灰
+- 环境变量：`VMS_WEB_HOST`（监听地址，默认 0.0.0.0）、`VMS_WEB_PORT`（端口，
+  默认 8550）、`VMS_APP_ROOT`（数据根目录，用于与打包后的 exe 共用数据）
+
+## Linux 部署（网页版）
+
+```bash
+# 1. 安装 Python 3.10+
+sudo apt update && sudo apt install -y python3 python3-venv git
+
+# 2. 获取代码并创建虚拟环境
+cd /opt && sudo git clone <仓库地址> vms && cd vms && sudo chown -R $USER:$USER .
+python3 -m venv .venv && source .venv/bin/activate
+
+# 3. 安装依赖（纯服务器无需 flet-desktop/pystray/pillow/pyinstaller，可删后安装）
+pip install -r requirements.txt
+
+# 4. 启动
+python3 run_web.py
+```
+
+用 systemd 常驻（可选）：
+
+```ini
+# /etc/systemd/system/vms-web.service
+[Unit]
+Description=VMS Web
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/vms
+Environment=VMS_WEB_HOST=0.0.0.0
+Environment=VMS_WEB_PORT=8550
+ExecStart=/opt/vms/.venv/bin/python /opt/vms/run_web.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now vms-web
+sudo ufw allow 8550/tcp        # 或 firewall-cmd --add-port=8550/tcp --permanent
+```
+
+经 Nginx 反向代理对外（建议上 HTTPS；Flet 网页版走 WebSocket，必须放行 Upgrade）：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name vms.example.com;                 # 换成你的域名
+    # ssl_certificate     /etc/nginx/cert/vms.example.com.pem;
+    # ssl_certificate_key /etc/nginx/cert/vms.example.com.key;
+
+    location / {
+        proxy_pass http://127.0.0.1:8550;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;  # WebSocket 必需
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_read_timeout 86400;
+    }
+}
+```
+
+> 安全提示：登录仅有 6 位动态码，强度有限。暴露公网前请至少做到：
+> 不直接映射 8550 端口（只走 Nginx HTTPS）、修改初始登录密码、备份加密密码。
+
 ## 打包为 Windows exe
 
 ```bash

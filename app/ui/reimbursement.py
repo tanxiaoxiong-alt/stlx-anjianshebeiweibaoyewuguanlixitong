@@ -34,13 +34,14 @@ def _count_str(v) -> str:
     return "{:,.0f} 笔".format(v or 0)
 
 
-def _proj_header(label: str) -> ft.Control:
-    """统计卡项目表表头列：容器包装，列宽由 _apply_col_widths 动态分配"""
-    return ft.Container(
-        ft.Text(label, size=12, weight=ft.FontWeight.W_500, no_wrap=True,
-                max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-        width=100, clip_behavior=ft.ClipBehavior.HARD_EDGE)
-
+# 统计卡项目表标签/行高。
+# 该表刻意不用 DataTable：Flet 1.1.4 的 DataCell 未暴露垂直对齐参数，
+# 而底层 Flutter TableCell 的默认排布会让内容偏上或贴底（用户实测两种都
+# 出现过），居中无从保证。改为自绘行——外层 Container 固定行高 +
+# alignment(0,0)，垂直居中完全可控；列宽仍走 fit_widths 与主列表一致。
+_PROJ_LABELS = ["项目名称", "笔数", "已报销金额", "未报销金额", "合计金额"]
+_PROJ_HEAD_H = 32
+_PROJ_ROW_H = 32
 
 # 项目统计列宽权重（项目名 > 金额列 > 笔数），与 fit_widths 同用
 _PROJ_WEIGHTS = [1.6, 0.45, 1.0, 1.0, 1.0]
@@ -89,20 +90,21 @@ def _stat_card(page, model, title, amount_field, fallback_expr=None,
 
     # ---------- 项目名称维度 ----------
     # 列宽权重与主列表同一套算法（fit_widths），保证随窗口缩放且不横向溢出
-    proj_table = ft.DataTable(
-        column_spacing=16, heading_row_height=34, data_row_max_height=30,
-        columns=[
-            ft.DataColumn(_proj_header("项目名称")),
-            ft.DataColumn(_proj_header("笔数")),
-            ft.DataColumn(_proj_header("已报销金额")),
-            ft.DataColumn(_proj_header("未报销金额")),
-            ft.DataColumn(_proj_header("合计金额")),
-        ])
+    # 表头 + 自绘数据行（见 _PROJ_LABELS 注释：不用 DataTable，Cell 排布不可控）
+    proj_col_w = [120, 48, 90, 90, 90]   # 由 _apply_col_widths 覆写
+    proj_header = ft.Container(
+        content=ft.Row([], spacing=16),
+        height=_PROJ_HEAD_H,
+        padding=ft.Padding.symmetric(horizontal=8),
+        alignment=ft.Alignment(-1, 0),
+        bgcolor=_BG,
+        border=ft.Border(bottom=ft.BorderSide(1, _BORDER)))
+    proj_rows = ft.Column([], spacing=0, tight=True)
     proj_foot = ft.Text("", size=11.5, color=_MUTED)
     # 项目多时表格内部垂直滚动，显示不全的问题（固定高度 + scroll）
     proj_zone = ft.Container(
-        content=ft.Column([proj_table, proj_foot], spacing=4, tight=True,
-                          scroll=ft.ScrollMode.AUTO),
+        content=ft.Column([proj_header, proj_rows, proj_foot], spacing=4,
+                          tight=True, scroll=ft.ScrollMode.AUTO),
         visible=False, height=168,
         padding=ft.Padding.symmetric(horizontal=4),
         border=ft.Border.all(1, _BORDER), border_radius=8)
@@ -112,8 +114,13 @@ def _stat_card(page, model, title, amount_field, fallback_expr=None,
 
     def _apply_col_widths():
         widths = fit_widths(page, _PROJ_WEIGHTS, reserved=34)
-        for col, w in zip(proj_table.columns, widths):
-            col.label.width = w
+        proj_col_w[:] = widths
+        proj_header.content.controls = [
+            ft.Container(ft.Text(label, size=12, weight=ft.FontWeight.W_500,
+                                 no_wrap=True, max_lines=1,
+                                 overflow=ft.TextOverflow.ELLIPSIS),
+                         width=w, clip_behavior=ft.ClipBehavior.HARD_EDGE)
+            for label, w in zip(_PROJ_LABELS, widths)]
 
     # 点击项目名：切换筛选（再点一次取消），并联动主列表
     def _pick(name):
@@ -127,13 +134,35 @@ def _stat_card(page, model, title, amount_field, fallback_expr=None,
             except Exception:
                 pass
 
-    def _proj_cell(content, name: str) -> ft.DataCell:
-        """统计卡项目表数据单元格：整行任意单元格单击即筛选该项目，
-        再点一次取消筛选（不限项目名列，点哪列都一样）"""
-        return ft.DataCell(ft.GestureDetector(
-            content=content,
-            on_tap=lambda e, n=name: _pick(n),
-            mouse_cursor=ft.MouseCursor.CLICK))
+    def _proj_row(r) -> ft.Control:
+        """统计列表数据行：整行单击筛选该项目，再点一次取消（选中行高亮）。
+        外层 Container 固定行高 + alignment(-1,0)：垂直/水平都精确可控，
+        不受 DataCell 底层排布影响。"""
+        name = r["project_name"]
+        sel = name == active_project["name"]
+        cells = [
+            ft.Text(name or "(未填写)", size=12, no_wrap=True, max_lines=1,
+                    overflow=ft.TextOverflow.ELLIPSIS,
+                    tooltip="点击筛选/取消筛选：{}".format(name or "(未填写)"),
+                    color=_PRIMARY if sel else None),
+            ft.Text(_count_str(r["cnt"]), size=12),
+            ft.Text(_money(r["r_amt"]), size=12, color=_OK),
+            ft.Text(_money(r["u_amt"]), size=12, color=_WARN),
+            ft.Text(_money(r["total"]), size=12),
+        ]
+        box = ft.Container(
+            content=ft.Row([
+                ft.Container(c, width=w,
+                             clip_behavior=ft.ClipBehavior.HARD_EDGE)
+                for c, w in zip(cells, proj_col_w)], spacing=16),
+            height=_PROJ_ROW_H,
+            padding=ft.Padding.symmetric(horizontal=8),
+            alignment=ft.Alignment(-1, 0),
+            bgcolor=ft.Colors.with_opacity(0.12, _PRIMARY) if sel else None,
+            border=ft.Border(bottom=ft.BorderSide(1, _BORDER)))
+        return ft.GestureDetector(content=box,
+                                  on_tap=lambda e, n=name: _pick(n),
+                                  mouse_cursor=ft.MouseCursor.CLICK)
 
     filter_badge = ft.Container(
         content=ft.Row([
@@ -152,29 +181,7 @@ def _stat_card(page, model, title, amount_field, fallback_expr=None,
             proj_zone.visible = True
             _apply_col_widths()
             rows, totals = _query_by_project()
-            proj_table.rows = [
-                ft.DataRow(
-                    selected=r["project_name"] == active_project["name"],
-                    cells=[
-                        # 整行任意单元格单击均可筛选，不限项目名列
-                        _proj_cell(ft.Text(
-                            r["project_name"] or "(未填写)", size=12,
-                            no_wrap=True, max_lines=1,
-                            overflow=ft.TextOverflow.ELLIPSIS,
-                            tooltip="点击筛选/取消筛选：{}".format(
-                                r["project_name"] or "(未填写)"),
-                            color=_PRIMARY if r["project_name"] ==
-                            active_project["name"] else None),
-                            r["project_name"]),
-                        _proj_cell(ft.Text(_count_str(r["cnt"]), size=12),
-                                   r["project_name"]),
-                        _proj_cell(ft.Text(_money(r["r_amt"]), size=12,
-                                           color=_OK), r["project_name"]),
-                        _proj_cell(ft.Text(_money(r["u_amt"]), size=12,
-                                           color=_WARN), r["project_name"]),
-                        _proj_cell(ft.Text(_money(r["total"]), size=12),
-                                   r["project_name"]),
-                    ]) for r in rows]
+            proj_rows.controls = [_proj_row(r) for r in rows]
             proj_foot.value = "共 {} 个项目（点击任意行筛选下方列表，再点取消）| 合计：已报销 {}，未报销 {}，总计 {}".format(
                 len(rows), _money(totals["r_amt"]),
                 _money(totals["u_amt"]), _money(totals["total"]))

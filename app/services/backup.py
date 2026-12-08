@@ -22,12 +22,32 @@ def db_password() -> str:
     return SysConfig.get_value("app.db_password", "")
 
 
+def _checkpoint_wal():
+    """WAL 检查点：把 -wal 中已提交的数据合并回主库，保证 zip 拷到完整数据
+
+    Win 桌面版与网页版并存时，任一方刚写入的数据可能还在 -wal 文件里；
+    zip 只拷贝 vms.db 主文件，不检查点就会丢掉这部分最新记录。
+    失败不阻塞备份（老库非 WAL 模式时该 pragma 无害）。
+    """
+    try:
+        import sqlite3
+        conn = sqlite3.connect(DB_PATH, timeout=5)
+        try:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
 def do_backup() -> str:
     """打包数据库与附件到备份目录，时间戳命名；有密码时加密"""
     target_dir = backup_dir()
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     path = os.path.join(target_dir, f"vms_backup_{ts}.zip")
     pwd = db_password().encode("utf-8") if db_password() else None
+
+    _checkpoint_wal()
 
     if pwd:
         import pyzipper

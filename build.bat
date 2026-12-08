@@ -1,4 +1,6 @@
 @echo off
+rem Keep this file PURE ASCII - see note in the web launcher.
+rem Chinese bytes under cmd.exe codepage 936 corrupt following lines.
 chcp 65001 >nul
 setlocal enabledelayedexpansion
 
@@ -34,5 +36,7 @@ if errorlevel 1 (
 
 echo ========================================
 echo [Done] EXE output: %PROJECT_DIR%dist\
+echo [Web] For browser access run_web.py from the source dir;
+echo       set VMS_APP_ROOT=%PROJECT_DIR%dist shares packaged data
 echo ========================================
 pause

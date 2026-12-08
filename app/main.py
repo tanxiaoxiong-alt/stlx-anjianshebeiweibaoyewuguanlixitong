@@ -43,6 +43,11 @@ AUTO_LOGIN_KEY = "app.auto_login_until"
 AUTO_DAYS_KEY = "app.auto_login_days"
 
 
+def _is_web(page) -> bool:
+    """网页版判定：Flet Web 模式下页面运行在浏览器中（run_web.py 启动）"""
+    return bool(getattr(page, "web", False))
+
+
 def _auto_login_days(default=1):
     """自动登录有效期天数（1~7，异常值回退默认）"""
     try:
@@ -82,15 +87,19 @@ def main(page: ft.Page):
     init_db()
 
     # 尽早启动托盘，确保登录页也能最小化到托盘，避免关闭后无图标可恢复
+    # 网页版（浏览器）无托盘概念，跳过；两者可同时运行，互不影响
     def _show_from_tray():
         page.window.visible = True
         page.update()
-    setup_tray(page, _show_from_tray)
+    if not _is_web(page):
+        setup_tray(page, _show_from_tray)
 
     # 注册窗口关闭事件：有托盘时隐藏到托盘，无托盘时退出程序
     # Flet 1.x：必须开启 prevent_close 拦截原生关闭，再由 window.on_event 处理
-    page.window.prevent_close = True
-    page.window.on_event = lambda e: on_window_event(page, e)
+    # 网页版无原生窗口，关闭拦截交给浏览器标签页，不注册
+    if not _is_web(page):
+        page.window.prevent_close = True
+        page.window.on_event = lambda e: on_window_event(page, e)
 
     try:
         page.locale = ft.Locale("zh", "CN")
@@ -128,7 +137,9 @@ def main(page: ft.Page):
 
     # ---------- 提醒 ----------
     def on_alert(title, content):
-        _beep()
+        # 提示音仅在桌面端播放；网页版跑在服务器上，响的也是服务器的喇叭
+        if not _is_web(page):
+            _beep()
         dlg = ft.AlertDialog(modal=True, title=ft.Row([
             ft.Icon(ft.Icons.NOTIFICATIONS_ACTIVE, color=ft.Colors.ORANGE_400),
             ft.Text(title)]),
