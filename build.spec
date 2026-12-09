@@ -2,13 +2,16 @@
 """PyInstaller 打包配置：单文件 exe（FastAPI 后端 + 已构建的 web/dist 前端）
 
 入口 desktop.py（内置 uvicorn 服务 + pywebview 窗口 + 系统托盘）。
-产物：dist/VMS_Web.exe —— 单个文件，双击即用，可直接拷到任意位置/换名字。
+产物：dist/安检维保业务管理系统.exe —— 单个文件，双击即用，可直接拷到任意位置/换名字。
 
 单文件模式下运行时先解压到 %TEMP%_MEIxxxxx，所以首次启动约 3-8 秒；
 业务数据（data / attachments / backups）始终落在 exe 所在目录，不随
 临时目录被清理。
 """
 from PyInstaller.utils.hooks import collect_submodules
+
+# exe 名称（中文）。build.bat 通过读取本文件常量获取，保持 bat 为纯 ASCII。
+APP_NAME = "安检维保业务管理系统"
 
 hiddenimports = (
     collect_submodules("uvicorn")
@@ -60,7 +63,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="VMS_Web",
+    name=APP_NAME,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

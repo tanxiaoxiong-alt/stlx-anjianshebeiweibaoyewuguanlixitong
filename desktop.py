@@ -1,7 +1,7 @@
 """桌面模式启动：内置 FastAPI 服务 + 系统 WebView 窗口 + 系统托盘。
 
 依赖：pip install pywebview pystray pillow
-打包：build.bat（PyInstaller 按 build.spec 生成 dist\\VMS_Web.exe）
+打包：build.bat（PyInstaller 按 build.spec 生成 dist\\安检维保业务管理系统.exe）
 
 单实例：
     启动时先抢占本目录专属的控制端口。抢不到说明同一份程序已经在运行，
@@ -80,6 +80,32 @@ def _fatal(message: str) -> None:
         ctypes.windll.user32.MessageBoxW(0, message, APP_TITLE, 0x10)
     except Exception:
         pass
+
+
+def _enable_context_menu():
+    """让文本框支持右键菜单（全选/复制/剪切/粘贴）。
+
+    pywebview 的 Edge 后端把右键菜单和浏览器快捷键都绑定在 debug 上，
+    非 debug 模式下文本框无法右键、也无法用快捷键复制粘贴。这里在
+    WebView2 初始化后单独打开这两个开关，不开启 debug（避免弹出 DevTools）。
+    """
+    try:
+        import webview.platforms.edgechromium as edge
+        original = edge.EdgeChrome.on_navigation_completed
+
+        def patched(self, sender, args):
+            result = original(self, sender, args)
+            try:
+                settings = sender.CoreWebView2.Settings
+                settings.AreDefaultContextMenusEnabled = True
+                settings.AreBrowserAcceleratorKeysEnabled = True
+            except Exception:
+                pass
+            return result
+
+        edge.EdgeChrome.on_navigation_completed = patched
+    except Exception:
+        traceback.print_exc()
 
 
 def _port_open() -> bool:
@@ -328,6 +354,7 @@ def main() -> None:
                "请执行：pip install pywebview")
         return
 
+    _enable_context_menu()
     window = webview.create_window(APP_TITLE,
                                    f"http://127.0.0.1:{PORT}",
                                    width=1480, height=920,

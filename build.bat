@@ -14,8 +14,12 @@ set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
 cd /d "%~dp0"
 
+rem exe name comes from build.spec (Chinese) - keep this .bat pure ASCII
+for /f "usebackq delims=" %%i in (`python -c "s=open('build.spec',encoding='utf-8').read(); print(s.split('APP_NAME = ')[1].split(chr(34))[1])"`) do set "EXE_NAME=%%i.exe"
+set "EXE_PATH=dist\%EXE_NAME%"
+
 echo ============================================================
-echo  Build: FastAPI + Vue  -^>  dist\VMS_Web.exe  (single file)
+echo  Build: FastAPI + Vue  -^>  dist\%EXE_NAME%  (single file)
 echo ============================================================
 
 where python >nul 2>&1
@@ -71,9 +75,9 @@ if not exist "web\dist\index.html" (
 echo.
 echo [2/4] Cleaning old artifacts ...
 rem A running exe keeps dist\ locked and breaks the cleanup - check first.
-tasklist /FI "IMAGENAME eq VMS_Web.exe" 2>nul | find /I "VMS_Web.exe" >nul
+tasklist /FI "IMAGENAME eq %EXE_NAME%" 2>nul | find /I "%EXE_NAME%" >nul
 if not errorlevel 1 (
-    echo [Error] VMS_Web.exe is still running.
+    echo [Error] %EXE_NAME% is still running.
     echo         Close the window / quit from the tray icon, then run this again.
     pause & exit /b 1
 )
@@ -83,9 +87,16 @@ rem Older onedir builds kept it in dist\VMS_Web\data - handle both.
 set "DISTDATA=dist"
 if not exist "dist\data\vms.db" if exist "dist\VMS_Web\data\vms.db" set "DISTDATA=dist\VMS_Web"
 if exist "%DISTDATA%\data\vms.db" (
-    echo [Warn] Live data found in %DISTDATA% - copying to backups\dist_data_backup
-    robocopy "%DISTDATA%\data" "backups\dist_data_backup\data" /E /NFL /NDL /NJH /NJS >nul
-    robocopy "%DISTDATA%\attachments" "backups\dist_data_backup\attachments" /E /NFL /NDL /NJH /NJS >nul
+    rem Only overwrite the good backup when live data is non-empty.
+    rem An empty/fresh db must never replace a real backup with business data.
+    python -c "import sqlite3,sys; p=sys.argv[1]; c=sqlite3.connect(p); n=c.execute('select count(*) from equipment').fetchone()[0]; sys.exit(0 if n>0 else 1)" "%DISTDATA%\data\vms.db" >nul 2>&1
+    if not errorlevel 1 (
+        echo [Warn] Live data found in %DISTDATA% - copying to backups\dist_data_backup
+        robocopy "%DISTDATA%\data" "backups\dist_data_backup\data" /E /NFL /NDL /NJH /NJS >nul
+        robocopy "%DISTDATA%\attachments" "backups\dist_data_backup\attachments" /E /NFL /NDL /NJH /NJS >nul
+    ) else (
+        echo [Warn] Live db is empty - keeping existing backup untouched
+    )
 )
 if exist dist rd /s /q dist
 
@@ -96,8 +107,8 @@ if errorlevel 1 (
     echo [Error] PyInstaller failed. See the log above.
     pause & exit /b 1
 )
-if not exist "dist\VMS_Web.exe" (
-    echo [Error] dist\VMS_Web.exe was not produced.
+if not exist "%EXE_PATH%" (
+    echo [Error] %EXE_PATH% was not produced.
     pause & exit /b 1
 )
 
@@ -117,7 +128,7 @@ if exist "backups\dist_data_backup\data\vms.db" (
 
 echo.
 echo ============================================================
-echo  Done: dist\VMS_Web.exe
+echo  Done: %EXE_PATH%
 echo  Single file - copy it anywhere. data\, attachments\ and
 echo  backups\ are created next to the exe on first run, so keep
 echo  them together when moving the program.

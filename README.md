@@ -61,13 +61,13 @@ build.bat
 1. 构建前端（`web/dist`）
 2. PyInstaller 按 `build.spec` 打包
 
-产物：`dist\VMS_Web\VMS_Web.exe`（单目录）。首次运行会在 exe 同级创建 `data/`、`attachments/`、`backups/`。
+产物：`dist\安检维保业务管理系统.exe`（单文件）。首次运行会在 exe 同级创建 `data/`、`attachments/`、`backups/`。
 
-**exe 的数据目录是它自己所在文件夹**，与源码运行的 `data/` 不是同一份。切换时把源码目录的 `data/`、`attachments/`、`backups/` 复制到 `dist\VMS_Web\` 下即可。
+**exe 的数据目录是它自己所在文件夹**，与源码运行的 `data/` 不是同一份。切换时把源码目录的 `data/`、`attachments/`、`backups/` 复制到 exe 所在文件夹下即可。
 
-重新打包会清空 `dist`，若里面有 `dist\VMS_Web\data\vms.db`，`build.bat` 会先备份到 `backups\dist_data_backup\`。
+重新打包会清空 `dist`，若里面有 `dist\data\vms.db`，`build.bat` 会先备份到 `backups\dist_data_backup\`（仅当库中有数据时才覆盖备份）。
 
-启动异常看 `dist\VMS_Web\logs\desktop.log`。
+启动异常看 `dist\logs\desktop.log`。
 
 只改前端时可单独跑 `build_web.bat`。
 
