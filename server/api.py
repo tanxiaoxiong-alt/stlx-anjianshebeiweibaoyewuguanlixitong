@@ -6,12 +6,13 @@ import subprocess
 import sys
 import urllib.parse
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, UploadFile, File
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, UploadFile, File
 from fastapi.responses import Response
 
 from app.models import Attachment, CustomFieldDef, Personnel
 from app.paths import ATTACH_DIR
 from app.services import helpers
+from server import auth
 from server.common import (apply_payload, attach_marks, auto_code, auto_complete,
                            build_query, db_session, export_table,
                            fill_auto_complete, get_module, import_rows,
@@ -23,14 +24,18 @@ router = APIRouter(prefix="/api", dependencies=[Depends(db_session)])
 
 # ---------- 元数据 ----------
 @router.get("/nav")
-def nav():
-    return {"nav": NAV, "modules": {k: {"title": m.title, "custom": m.custom}
-                                    for k, m in MODULES.items()}}
+def nav(request: Request):
+    items = NAV
+    if auth.is_guest(request):
+        items = [n for n in NAV if n.get("key") not in ("settings",)]
+    return {"nav": items, "modules": {k: {"title": m.title, "custom": m.custom}
+                                      for k, m in MODULES.items()}}
 
 
 @router.get("/meta/{module_key}")
-def meta(module_key: str):
+def meta(module_key: str, request: Request):
     m = get_module(module_key)
+    readonly = auth.is_guest(request)
     fields = []
     for f in m.fields:
         item = {"key": f.key, "label": f.label, "type": f.type,
@@ -59,10 +64,13 @@ def meta(module_key: str):
         status_options = [["", "全部"]] + [[k, v] for k, v in
                                           m.model.STATUS_LABELS.items()]
     return {"key": m.key, "title": m.title, "fields": fields,
-            "custom_fields": custom_defs, "add": m.add, "edit": m.edit,
-            "delete": m.delete, "auto_code": bool(m.auto_code),
+            "custom_fields": custom_defs,
+            "add": bool(m.add) and not readonly,
+            "edit": bool(m.edit) and not readonly,
+            "delete": bool(m.delete) and not readonly,
+            "auto_code": bool(m.auto_code),
             "status_options": status_options,
-            "import": bool(m.add and m.can_import),
+            "import": bool(m.add and m.can_import) and not readonly,
             "print": m.can_print, "attachments": m.attachments}
 
 

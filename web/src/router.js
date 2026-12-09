@@ -23,6 +23,8 @@ router.beforeEach(async (to) => {
   try {
     const me = await http.get('/auth/me')
     if (!me.authed) return '/login'
+    // 访客只读：系统设置属于写操作入口，直接拦回首页
+    if (me.readonly && to.path === '/settings') return '/module/todo'
   } catch {
     return '/login'
   }

@@ -16,6 +16,7 @@
           <li><el-icon><CircleCheck /></el-icon><span>附件集中归档，随时调阅与备份</span></li>
         </ul>
         <div class="intro-foot">内部系统 · 仅限授权人员使用</div>
+        <div class="intro-foot">访客密码：654321</div>
       </section>
 
       <section class="login-card">

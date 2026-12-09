@@ -23,14 +23,14 @@
           <div class="user-chip">
             <div class="avatar"><el-icon :size="15"><UserFilled /></el-icon></div>
             <div class="user-meta">
-              <div class="user-name">本机使用人</div>
-              <div class="user-sub">已登录</div>
+              <div class="user-name">{{ readonly ? '访客' : '本机使用人' }}</div>
+              <div class="user-sub">{{ readonly ? '只读权限' : '已登录' }}</div>
             </div>
             <el-icon class="chev" :size="12"><ArrowUp /></el-icon>
           </div>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="settings">系统设置</el-dropdown-item>
+              <el-dropdown-item v-if="!readonly" command="settings">系统设置</el-dropdown-item>
               <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -81,6 +81,7 @@ const clock = ref('')
 let timer = null
 
 const active = computed(() => route.path)
+const readonly = computed(() => store.config.readonly === true)
 
 const reminded = new Set(JSON.parse(localStorage.getItem('vms_reminded') || '[]'))
 let remindTimer = null
@@ -159,7 +160,7 @@ async function doSearch() {
 
 async function onCommand(cmd) {
   if (cmd === 'settings') {
-    router.push('/settings')
+    if (!readonly.value) router.push('/settings')
     return
   }
   if (cmd !== 'logout') return

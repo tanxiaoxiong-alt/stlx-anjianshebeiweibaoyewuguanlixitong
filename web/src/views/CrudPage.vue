@@ -5,7 +5,8 @@
       <el-button v-if="meta?.import" :icon="Upload" @click="pickImport">导入Excel</el-button>
       <el-button :icon="Download" @click="exportXlsx">导出Excel</el-button>
       <el-button v-if="meta?.print" :icon="Printer" @click="printPage">打印/PDF</el-button>
-      <el-button v-if="isExpense" type="success" plain :icon="Money" @click="bulkReimburse">
+      <el-button v-if="isExpense && !readonly" type="success" plain :icon="Money"
+                 @click="bulkReimburse">
         批量报销
       </el-button>
       <el-button :icon="Refresh" @click="load">刷新</el-button>
@@ -34,7 +35,7 @@
                    :get-row-style="getRowStyle" :loading="loading"
                    :locale-text="GRID_LOCALE" :suppress-cell-focus="true"
                    @grid-ready="onGridReady"
-                   @row-double-clicked="e => openEdit(e.data)"
+                   @row-double-clicked="e => { if (!readonly) openEdit(e.data) }"
                    @selection-changed="onSelectionChanged"
                    @cell-context-menu="onCtxMenu"
                    @cell-clicked="onCellClicked"
@@ -52,7 +53,7 @@
     </div>
   </div>
 
-  <div v-if="ctx.visible" class="ctx-menu"
+  <div v-if="ctx.visible && !readonly" class="ctx-menu"
        :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }">
     <div class="ctx-title">标记颜色</div>
     <div v-for="c in COLORS" :key="c.key" class="ctx-item" @click="setMark(c.key)">
@@ -103,6 +104,8 @@ const gridWrap = ref(null)
 const sortField = ref('')
 const sortDir = ref('asc')
 const threshold = computed(() => store.config.threshold_days || 3)
+// 访客（只读）账号：隐藏一切写入入口，仅保留查询/导出/查看附件
+const readonly = computed(() => store.config.readonly === true)
 
 // AG Grid 中文语言包（列筛选面板、排序、分页等）
 const GRID_LOCALE = {
@@ -253,16 +256,19 @@ function rowActions(row) {
   if (!row) return ''
   const att = Number(row._att || 0)
   const badge = att ? `<i class="att-count">${att > 99 ? '99+' : att}</i>` : ''
+  const attBtn = `<span class="act ${att ? 'has' : ''}" data-act="att"
+          title="${att ? `附件 ${att} 个` : '附件'}">${icon('clip')}${badge}</span>`
+  if (readonly.value) return `<div class="row-actions">${attBtn}</div>`
   return `<div class="row-actions">
     <span class="act" data-act="edit" title="编辑">${icon('edit')}</span>
-    <span class="act ${att ? 'has' : ''}" data-act="att"
-          title="${att ? `附件 ${att} 个` : '暂无附件，点击上传'}">${icon('clip')}${badge}</span>
+    ${attBtn}
     <span class="act del" data-act="del" title="删除">${icon('trash')}</span>
   </div>`
 }
 
 function nodeActions(row) {
   if (!row) return ''
+  if (readonly.value) return ''
   const done = row.status === 'completed'
   const flag = row.cycle_flag || 'normal'
   return `<div class="row-actions">
@@ -386,7 +392,7 @@ function openCreate() {
   editorVisible.value = true
 }
 function openEdit(row) {
-  if (!row) return
+  if (!row || readonly.value) return
   editing.value = { ...row }
   editorVisible.value = true
 }
@@ -481,6 +487,7 @@ function onCellClicked(e) {
   const el = e.event?.target?.closest?.('[data-act]')
   const act = el?.dataset?.act
   if (!act || !e.data) return
+  if (readonly.value && act !== 'att') return
   if (act === 'edit') openEdit(e.data)
   else if (act === 'att') openAttachment(e.data)
   else if (act === 'del') removeRow(e.data)
@@ -510,6 +517,7 @@ async function setFlag(row, flag) {
 
 function onCtxMenu(e) {
   e.event?.preventDefault?.()
+  if (readonly.value) return
   ctx.row = e.data
   ctx.x = e.event?.clientX || 0
   ctx.y = e.event?.clientY || 0

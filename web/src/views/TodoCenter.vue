@@ -77,7 +77,7 @@
         <el-table-column label="状态" width="100">
           <template #default="{ row }">{{ statusLabel(row.source_key, row.status) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="140" fixed="right">
+        <el-table-column v-if="!readonly" label="操作" width="140" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openItem(row)">处理</el-button>
             <el-button link type="success" @click="completeItem(row)">标记完成</el-button>
@@ -87,11 +87,11 @@
     </div>
 
     <div style="font-size:12px;color:#909399">
-      双击行可直接编辑 · 右键可设置颜色标记
+      {{ readonly ? '访客账号：仅可查看' : '双击行可直接编辑 · 右键可设置颜色标记' }}
     </div>
   </div>
 
-  <div v-if="ctx.visible" class="ctx-menu"
+  <div v-if="ctx.visible && !readonly" class="ctx-menu"
        :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }">
     <div class="ctx-title">标记颜色</div>
     <div v-for="c in COLORS" :key="c.key" class="ctx-item" @click="setMark(c.key)">
@@ -109,8 +109,10 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import http from '../api'
+import { store, loadConfig } from '../store'
 import CrudEditor from './CrudEditor.vue'
 
+const readonly = computed(() => store.config.readonly === true)
 const items = ref([])
 const stats = ref({})
 const threshold = ref(3)
@@ -170,6 +172,7 @@ async function load() {
 }
 
 async function openItem(row) {
+  if (readonly.value) return
   const moduleKey = SOURCE_MODULES[row.source_key]
   if (!moduleKey) return
   const rec = await http.get(`/data/${moduleKey}/${row.id}`)
@@ -190,6 +193,7 @@ async function completeItem(row) {
 
 function onRowContext(row, column, event) {
   event?.preventDefault?.()
+  if (readonly.value) return
   ctx.row = row
   ctx.x = event?.clientX || 0
   ctx.y = event?.clientY || 0
@@ -209,7 +213,8 @@ async function setMark(color) {
 
 function closeCtx() { ctx.visible = false }
 
-onMounted(() => {
+onMounted(async () => {
+  await loadConfig()
   load()
   window.addEventListener('click', closeCtx)
 })

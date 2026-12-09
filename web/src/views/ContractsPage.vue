@@ -47,9 +47,10 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import http from '../api'
+import { store } from '../store'
 import CrudPage from './CrudPage.vue'
 import CrudEditor from './CrudEditor.vue'
 
@@ -60,6 +61,7 @@ const cal = ref({ year: 0, month: 0, first_weekday: 0, days_in_month: 30, days: 
 const blanks = ref(0)
 const editorVisible = ref(false)
 const editing = ref(null)
+const readonly = computed(() => store.config.readonly === true)
 
 watch(active, (v) => {
   visited.value.add(v)
@@ -96,6 +98,7 @@ function isToday(d) {
 }
 
 async function openNode(item) {
+  if (readonly.value) return
   const rec = await http.get(`/data/contract_node/${item.id}`)
   editing.value = rec
   editorVisible.value = true

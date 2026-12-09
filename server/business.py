@@ -4,13 +4,14 @@ import datetime
 import json
 import re
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from peewee import Case, fn
 
 from app.models import (AnomalyRecord, Contract, ContractNode, OtherExpense,
                         PrintFactoryExpense, PrintingExpense, SysConfig, Task)
 from app.services import contracts as node_svc
 from app.services import helpers
+from server import auth
 from server.common import db_session
 
 router = APIRouter(prefix="/api", dependencies=[Depends(db_session)])
@@ -25,7 +26,7 @@ def _int_setting(key: str, default: int) -> int:
 
 # ---------- 前端运行配置 ----------
 @router.get("/config")
-def config():
+def config(request: Request):
     return {
         "page_size": helpers.get_page_size(),
         "threshold_days": _int_setting("todo.threshold_days", 3),
@@ -35,6 +36,7 @@ def config():
         "alarm": SysConfig.get_value("alarm.enabled", "1") == "1",
         "auto_login_days": _int_setting("app.auto_login_days", 1),
         "version": helpers.APP_VERSION,
+        "readonly": auth.is_guest(request),
     }
 
 

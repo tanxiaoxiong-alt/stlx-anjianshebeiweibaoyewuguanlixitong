@@ -7,7 +7,7 @@
       </el-input>
       <div class="grow" />
       <el-button :icon="Download" @click="exportLogs">导出Excel</el-button>
-      <el-button :icon="Delete" @click="clean">清理日志</el-button>
+      <el-button v-if="!readonly" :icon="Delete" @click="clean">清理日志</el-button>
       <el-button :icon="Refresh" @click="load">刷新</el-button>
     </div>
 
@@ -30,12 +30,14 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Download, Refresh, Search } from '@element-plus/icons-vue'
 import http from '../api'
+import { store } from '../store'
 import { downloadFromUrl, timeStamp } from '../utils/file'
 
+const readonly = computed(() => store.config.readonly === true)
 const items = ref([])
 const total = ref(0)
 const page = ref(1)

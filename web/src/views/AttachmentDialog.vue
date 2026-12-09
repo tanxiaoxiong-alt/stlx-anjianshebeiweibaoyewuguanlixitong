@@ -3,11 +3,12 @@
              @update:model-value="v => emit('update:visible', v)"
              @open="load">
     <div style="margin-bottom:12px">
-      <el-button type="primary" :icon="Upload" :loading="uploading" @click="pick">
+      <el-button v-if="!readonly" type="primary" :icon="Upload" :loading="uploading"
+                 @click="pick">
         上传附件
       </el-button>
       <span style="margin-left:12px;color:#909399;font-size:12px">
-        支持任意格式，可多次上传
+        {{ readonly ? '访客账号：仅可查看与打开附件' : '支持任意格式，可多次上传' }}
       </span>
     </div>
 
@@ -32,7 +33,7 @@
                      @click="openFile(row)">打开</el-button>
           <el-button link type="primary" :disabled="row.exists === false"
                      @click="reveal(row)">浏览文件夹</el-button>
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+          <el-button v-if="!readonly" link type="danger" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -42,10 +43,11 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Upload } from '@element-plus/icons-vue'
 import http from '../api'
+import { store } from '../store'
 
 const props = defineProps({
   visible: Boolean,
@@ -53,6 +55,8 @@ const props = defineProps({
   bizId: { type: Number, default: 0 }
 })
 const emit = defineEmits(['update:visible', 'changed'])
+
+const readonly = computed(() => store.config.readonly === true)
 
 const items = ref([])
 const uploading = ref(false)
