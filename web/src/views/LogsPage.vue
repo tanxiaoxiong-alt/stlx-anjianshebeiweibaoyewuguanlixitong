@@ -14,8 +14,8 @@
     <div style="flex:1;min-height:320px;background:#fff;border-radius:10px;overflow:hidden">
       <el-table :data="items" height="100%" stripe>
         <el-table-column prop="created_at" label="时间" width="170" />
-        <el-table-column prop="module" label="模块" width="140" />
-        <el-table-column prop="action" label="动作" width="110" />
+        <el-table-column prop="module_label" label="模块" width="140" />
+        <el-table-column prop="action_label" label="动作" width="110" />
         <el-table-column prop="detail" label="内容" min-width="360" show-overflow-tooltip />
         <el-table-column prop="operator" label="操作人" width="130" />
       </el-table>

@@ -68,15 +68,60 @@ def todo_list(threshold: int = 0):
 
 
 # ---------- 操作日志 ----------
+# 模块 / 动作英文 key → 中文展示名
+MODULE_LABELS = {
+    "customer": "客户单位", "station": "车站档案", "equipment": "设备台账",
+    "contract": "合同管理", "contract_node": "履约节点", "contract_template": "合同模板",
+    "personnel": "人员档案", "office": "办事处", "region": "区域",
+    "transfer": "调派记录", "anomaly": "异常管理", "task": "任务管理",
+    "printing_expense": "打印费用", "print_factory_expense": "印刷厂费用",
+    "other_expense": "其他费用", "logistics": "快运管理",
+    "custom_field_def": "自定义字段", "settings": "系统设置", "backup": "数据备份",
+    "auth": "登录认证", "user": "用户",
+}
+ACTION_LABELS = {
+    "create": "新增", "update": "修改", "delete": "删除", "import": "导入",
+    "export": "导出", "save": "保存", "done": "标记完成", "complete": "完成",
+    "flag": "标记", "transfer": "调派", "reimburse": "报销",
+    "backup": "备份", "restore": "恢复",
+    "generate_nodes": "生成履约节点", "generate_plan_nodes": "生成计划节点",
+    "webdav_upload": "上传网盘", "webdav_auto": "自动备份",
+    "webdav_auto_fail": "自动备份失败", "webdav_restore": "网盘恢复",
+    "change_password": "修改密码", "bind_authenticator": "绑定验证器",
+    "login": "登录",
+}
+
+
+def _module_label(key: str) -> str:
+    return MODULE_LABELS.get(key, key)
+
+
+def _action_label(key: str) -> str:
+    return ACTION_LABELS.get(key, key)
+
+
+def _log_filter(q: str):
+    """构造日志搜索条件：原文匹配 + 中文标签命中反查英文 key。"""
+    from functools import reduce
+    from operator import or_
+    conds = [
+        OperationLog.module.contains(q), OperationLog.action.contains(q),
+        OperationLog.detail.contains(q), OperationLog.operator.contains(q),
+    ]
+    mkeys = [k for k, v in MODULE_LABELS.items() if q in v]
+    akeys = [k for k, v in ACTION_LABELS.items() if q in v]
+    if mkeys:
+        conds.append(OperationLog.module.in_(mkeys))
+    if akeys:
+        conds.append(OperationLog.action.in_(akeys))
+    return reduce(or_, conds)
+
+
 @router.get("/logs")
 def logs(page: int = 1, size: int = 50, q: str = ""):
     query = OperationLog.select()
     if q:
-        from functools import reduce
-        from operator import or_
-        query = query.where(reduce(or_, [
-            OperationLog.module.contains(q), OperationLog.action.contains(q),
-            OperationLog.detail.contains(q), OperationLog.operator.contains(q)]))
+        query = query.where(_log_filter(q))
     query = query.order_by(OperationLog.id.desc())
     total = query.count()
     page = max(1, page)
@@ -84,6 +129,8 @@ def logs(page: int = 1, size: int = 50, q: str = ""):
     items = [{"id": o.id,
               "created_at": o.created_at.strftime("%Y-%m-%d %H:%M:%S"),
               "module": o.module, "action": o.action,
+              "module_label": _module_label(o.module),
+              "action_label": _action_label(o.action),
               "detail": o.detail, "operator": o.operator}
              for o in query.limit(size).offset((page - 1) * size)]
     return {"items": items, "total": total, "page": page, "size": size}
@@ -95,17 +142,14 @@ def logs_export(q: str = ""):
     import urllib.parse
     from fastapi.responses import Response
 
-    from functools import reduce
-    from operator import or_
     query = OperationLog.select()
     if q:
-        query = query.where(reduce(or_, [
-            OperationLog.module.contains(q), OperationLog.action.contains(q),
-            OperationLog.detail.contains(q), OperationLog.operator.contains(q)]))
+        query = query.where(_log_filter(q))
     rows = []
     for o in query.order_by(OperationLog.id.desc()).limit(20000):
-        rows.append([o.created_at.strftime("%Y-%m-%d %H:%M:%S"), o.module,
-                     o.action, o.detail or "", o.operator or ""])
+        rows.append([o.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+                     _module_label(o.module), _action_label(o.action),
+                     o.detail or "", o.operator or ""])
     content = helpers.export_excel_bytes(
         ["时间", "模块", "动作", "内容", "操作人"], rows)
     name = f"操作日志_{_dt.datetime.now():%Y%m%d_%H%M%S}.xlsx"

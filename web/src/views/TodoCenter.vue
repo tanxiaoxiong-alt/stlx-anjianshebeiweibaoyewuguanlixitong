@@ -36,7 +36,7 @@
         <el-option label="异常管理" value="anomaly" />
         <el-option label="任务管理" value="task" />
       </el-select>
-      <el-input v-model="q" placeholder="搜索标题/负责人/组织/编号" clearable
+      <el-input v-model="q" placeholder="搜索标题/负责人/组织" clearable
                 style="width:260px">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
@@ -74,7 +74,6 @@
         <el-table-column label="闹铃" width="70" align="center">
           <template #default="{ row }">{{ row.remind ? '🔔' : '—' }}</template>
         </el-table-column>
-        <el-table-column prop="code" label="编号" width="140" show-overflow-tooltip />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">{{ statusLabel(row.source_key, row.status) }}</template>
         </el-table-column>
