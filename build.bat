@@ -104,8 +104,12 @@ if not exist "dist\VMS_Web.exe" (
 echo.
 echo [4/4] Restoring business data next to the exe ...
 if exist "backups\dist_data_backup\data\vms.db" (
-    robocopy "backups\dist_data_backup\data" "dist\data" /E /NFL /NDL /NJH /NJS >nul
-    robocopy "backups\dist_data_backup\attachments" "dist\attachments" /E /NFL /NDL /NJH /NJS >nul
+    if not exist "dist\data" mkdir "dist\data"
+    if exist "dist\data\vms.db-wal" del /q "dist\data\vms.db-wal" >nul 2>&1
+    if exist "dist\data\vms.db-shm" del /q "dist\data\vms.db-shm" >nul 2>&1
+    copy /Y "backups\dist_data_backup\data\vms.db" "dist\data\vms.db" >nul
+    if not exist "dist\attachments" mkdir "dist\attachments"
+    xcopy /E /Y /Q "backups\dist_data_backup\attachments\*" "dist\attachments\" >nul 2>&1
     echo       data restored from backups\dist_data_backup
 ) else (
     echo       no previous data found - a fresh database is created on first run
