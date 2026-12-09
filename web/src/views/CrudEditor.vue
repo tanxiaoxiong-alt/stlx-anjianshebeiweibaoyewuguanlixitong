@@ -40,6 +40,7 @@
           <el-option v-for="o in f.options || []" :key="o[0]" :label="o[1]" :value="o[0]" />
         </el-select>
         <el-select v-else-if="f.type === 'ref'" v-model="form[f.key]" clearable filterable
+                   allow-create default-first-option :reserve-keyword="false"
                    remote :remote-method="kw => loadRef(f.ref, kw)" :loading="refLoading"
                    style="width:100%" @visible-change="v => v && loadRef(f.ref)">
           <el-option v-for="o in refOptions[f.ref] || []" :key="o.id"
