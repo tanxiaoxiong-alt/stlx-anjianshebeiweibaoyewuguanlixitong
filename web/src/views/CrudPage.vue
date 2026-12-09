@@ -54,11 +54,7 @@
 
   <div v-if="ctx.visible" class="ctx-menu"
        :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }">
-    <div class="ctx-title">操作</div>
-    <div class="ctx-item" @click="ctxAction('edit')">编辑</div>
-    <div v-if="meta?.attachments" class="ctx-item" @click="ctxAction('att')">附件</div>
-    <div v-if="meta?.delete" class="ctx-item" @click="ctxAction('del')">删除</div>
-    <div class="ctx-title" style="border-top:1px solid #f0f0f0;margin-top:4px">标记颜色</div>
+    <div class="ctx-title">标记颜色</div>
     <div v-for="c in COLORS" :key="c.key" class="ctx-item" @click="setMark(c.key)">
       <span class="dot" :style="{ background: c.dot }" />{{ c.label }}
     </div>
@@ -518,15 +514,6 @@ function onCtxMenu(e) {
   ctx.x = e.event?.clientX || 0
   ctx.y = e.event?.clientY || 0
   ctx.visible = true
-}
-
-function ctxAction(act) {
-  const row = ctx.row
-  ctx.visible = false
-  if (!row) return
-  if (act === 'edit') openEdit(row)
-  else if (act === 'att') openAttachment(row)
-  else if (act === 'del') removeRow(row)
 }
 
 async function setMark(color) {
