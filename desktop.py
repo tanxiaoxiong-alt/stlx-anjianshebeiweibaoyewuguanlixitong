@@ -91,7 +91,7 @@ def _enable_context_menu():
     """
     try:
         import webview.platforms.edgechromium as edge
-        original = edge.EdgeChrome.on_navigation_completed
+        original = edge.EdgeChrome.on_webview_ready
 
         def patched(self, sender, args):
             result = original(self, sender, args)
@@ -103,7 +103,7 @@ def _enable_context_menu():
                 pass
             return result
 
-        edge.EdgeChrome.on_navigation_completed = patched
+        edge.EdgeChrome.on_webview_ready = patched
     except Exception:
         traceback.print_exc()
 
