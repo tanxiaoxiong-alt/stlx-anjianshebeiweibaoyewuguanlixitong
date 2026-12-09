@@ -1,0 +1,20 @@
+# ---------- 运行期数据（本机生成，不入库） ----------
+data/
+attachments/
+backups/
+
+# ---------- 构建产物 / 依赖 ----------
+build/
+dist/
+web/node_modules/
+_build_log.txt
+logs/
+
+# ---------- Python 缓存 ----------
+__pycache__/
+*.pyc
+
+# ---------- IDE / 临时 ----------
+.codebuddy/
+*.tmp
+*.log

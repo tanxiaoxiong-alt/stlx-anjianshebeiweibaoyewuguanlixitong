@@ -1,0 +1,15 @@
+# 安检维保业务管理系统 —— 后端运行依赖（新架构 FastAPI + Vue）
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9      # 附件上传
+peewee>=3.17.0               # ORM
+openpyxl>=3.1.2              # Excel 导入导出
+pyotp>=2.9.0                 # 动态口令
+qrcode>=7.4.2                # 绑定二维码
+pillow>=10.0.0               # 二维码绘图
+pyzipper>=0.3.6              # 备份加密压缩
+
+# 桌面模式与打包（仅 Windows 桌面端需要）
+pywebview>=5.0
+pystray>=0.19.5             # 系统托盘
+pyinstaller>=6.0.0
