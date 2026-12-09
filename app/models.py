@@ -518,12 +518,6 @@ def _seed():
     for k, v, r in defaults:
         SysConfig.get_or_create(key=k, defaults={"value": v, "remark": r})
 
-    # 旧库迁移：原先内置的演示密钥视为「未绑定」，允许用初始密码登录
-    from app.services.helpers import decrypt_secret
-    stored_secret = SysConfig.get_value("app.login_secret", "")
-    if stored_secret and decrypt_secret(stored_secret) == "JBSWY3DPEHPK3PXP":
-        SysConfig.set_value("app.login_secret", "")
-
     if ContractTemplate.select().count() == 0:
         t1 = ContractTemplate.create(name="一年期维保模板", years=1)
         t3 = ContractTemplate.create(name="三年期维保模板", years=3)
