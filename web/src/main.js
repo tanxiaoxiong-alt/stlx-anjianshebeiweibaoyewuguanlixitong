@@ -11,6 +11,16 @@ import './styles.css'
 import App from './App.vue'
 import router from './router'
 
+// 右键菜单：输入框/文本域保留浏览器原生菜单（复制/粘贴/全选），
+// 其余区域（列表、表格等）阻止原生菜单，避免与自定义右键菜单同时弹出。
+document.addEventListener('contextmenu', (e) => {
+  const el = e.target
+  const tag = el && el.tagName ? el.tagName.toLowerCase() : ''
+  const editable = tag === 'input' || tag === 'textarea' ||
+    (el && el.isContentEditable)
+  if (!editable) e.preventDefault()
+}, true)
+
 const app = createApp(App)
 for (const [key, comp] of Object.entries(ElementPlusIconsVue)) {
   app.component(key, comp)
