@@ -58,7 +58,7 @@
       <!-- 2. 登录密码 -->
       <el-tab-pane label="登录密码" name="security">
         <el-card shadow="never" class="card">
-          <template #header><b>Authenticator 动态验证码</b></template>
+          <template #header><b>动态验证码</b></template>
           <el-alert v-if="security.bound" type="success" :closable="false" show-icon
                     title="已绑定动态验证码（加密存储）"
                     description="如需更换手机或重新绑定，请先生成新密钥，再在 Authenticator 中添加。" />

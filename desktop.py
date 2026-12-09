@@ -329,12 +329,23 @@ def main() -> None:
 
     print(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} 启动桌面版 ===", flush=True)
 
-    if not _port_open():
-        threading.Thread(target=_serve, daemon=True, name="vms-server").start()
-        for _ in range(150):          # 最多等 30 秒
-            if _port_open():
-                break
-            time.sleep(0.2)
+    # 同目录的第二个实例已在 _claim_instance() 阶段被拦下（它只负责唤起旧窗口）。
+    # 走到这里若 8600 已被占用，说明是「另一个目录里的程序」在跑。此时绝不能
+    # 静默复用它——那样新 exe 会连到旧版本的后端/前端，看起来就是"打包没更新"。
+    if _port_open():
+        ctrl.close()
+        _fatal("检测到另一个程序实例正在运行（占用 127.0.0.1:%d）。\n\n"
+               "这通常是旧版本的程序还开在系统托盘里。\n"
+               "请先在托盘图标上右键退出它，再启动当前程序。\n\n"
+               "（若需要同时运行多份，请把它们放在不同目录——但每个目录只应启动一个。）"
+               % PORT)
+        return
+
+    threading.Thread(target=_serve, daemon=True, name="vms-server").start()
+    for _ in range(150):          # 最多等 30 秒
+        if _port_open():
+            break
+        time.sleep(0.2)
 
     if not _port_open():
         ctrl.close()

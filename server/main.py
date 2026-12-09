@@ -56,4 +56,8 @@ if os.path.isdir(WEB_DIST):
         candidate = os.path.join(WEB_DIST, full_path)
         if full_path and os.path.isfile(candidate):
             return FileResponse(candidate)
-        return FileResponse(os.path.join(WEB_DIST, "index.html"))
+        # index.html 引用的是带 hash 的 assets，必须每次重新校验，
+        # 否则 WebView2 会沿用缓存的旧 index.html，看起来像"打包没更新前端"。
+        return FileResponse(os.path.join(WEB_DIST, "index.html"),
+                            headers={"Cache-Control": "no-cache, no-store, must-revalidate",
+                                     "Pragma": "no-cache", "Expires": "0"})
