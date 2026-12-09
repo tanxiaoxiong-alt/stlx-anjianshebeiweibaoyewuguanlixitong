@@ -498,7 +498,7 @@ def _seed():
                             ("anomaly", "YC"), ("task", "RW")]:
             NumberRule.create(biz_type=biz, prefix=prefix)
 
-    from app.services.helpers import encrypt_secret, hash_password
+    from app.services.helpers import hash_password
     defaults = [
         ("todo.threshold_days", "3", "合同节点提前N天纳入待办中心"),
         ("alarm.enabled", "1", "闹铃提醒总开关"),
@@ -507,7 +507,8 @@ def _seed():
         ("app.tray", "1", "托盘常驻"),
         ("app.theme", "system", "主题风格 light/dark/system"),
         ("app.db_password", "Nas1584131421", "数据库/备份加密密码"),
-        ("app.login_secret", "JBSWY3DPEHPK3PXP", "Authenticator 动态验证密钥（TOTP，加密存储）"),
+        ("app.login_secret", "", "Authenticator 动态验证密钥（TOTP，加密存储）；为空时使用初始密码"),
+        ("app.login_password", hash_password("123456"), "初始登录密码 123456（绑定动态密钥后不再使用）"),
         ("backup.dir", "", "备份目录"),
         ("backup.auto_enabled", "0", "自动备份开关"),
         ("backup.auto_cycle", "daily", "自动备份周期 daily/weekly"),
@@ -515,10 +516,13 @@ def _seed():
         ("backup.last_time", "", "上次备份时间"),
     ]
     for k, v, r in defaults:
-        # 登录密钥加密存储，避免明文
-        if k == "app.login_secret":
-            v = encrypt_secret(v)
         SysConfig.get_or_create(key=k, defaults={"value": v, "remark": r})
+
+    # 旧库迁移：原先内置的演示密钥视为「未绑定」，允许用初始密码登录
+    from app.services.helpers import decrypt_secret
+    stored_secret = SysConfig.get_value("app.login_secret", "")
+    if stored_secret and decrypt_secret(stored_secret) == "JBSWY3DPEHPK3PXP":
+        SysConfig.set_value("app.login_secret", "")
 
     if ContractTemplate.select().count() == 0:
         t1 = ContractTemplate.create(name="一年期维保模板", years=1)

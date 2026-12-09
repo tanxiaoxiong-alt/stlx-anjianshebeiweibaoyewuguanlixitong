@@ -63,10 +63,11 @@
                     title="已绑定动态验证码（加密存储）"
                     description="如需更换手机或重新绑定，请先生成新密钥，再在 Authenticator 中添加。" />
           <el-alert v-else type="warning" :closable="false" show-icon
-                    title="当前使用旧版 6 位密码校验" />
+                    title="当前使用初始密码 123456"
+                    description="设置动态密钥后，登录将改用 Authenticator 动态验证码" />
 
           <el-form label-width="180px" style="max-width:660px;margin-top:16px">
-            <el-form-item label="当前动态验证码">
+            <el-form-item v-if="security.bound" label="当前动态验证码">
               <el-input v-model="curCode" maxlength="6" placeholder="6 位数字"
                         style="width:160px" />
               <el-button style="margin-left:10px" :loading="saving.verify"
@@ -282,6 +283,7 @@ async function load() {
   Object.assign(general, data.general)
   Object.assign(todo, data.todo)
   Object.assign(security, data.security)
+  if (!security.bound) verified.value = true
   Object.assign(webdav, data.webdav)
   Object.assign(about, data.about)
   applyThemeGlobal(general.theme)

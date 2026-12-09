@@ -20,7 +20,7 @@
 
       <section class="login-card">
         <h2>登录</h2>
-        <p class="sub">请输入 6 位动态验证码</p>
+        <p class="sub">{{ bound ? '请输入 6 位动态验证码' : '请输入初始密码 123456' }}</p>
 
         <div class="otp-box">
           <el-input v-for="(c, i) in codes" :key="i" :ref="el => setRef(el, i)"
@@ -58,6 +58,7 @@ const remember = ref(true)
 const days = ref(1)
 const loading = ref(false)
 const error = ref('')
+const bound = ref(true)
 
 function setRef(el, i) { refs[i] = el }
 function onInput(i) {
@@ -88,7 +89,7 @@ async function submit() {
     await http.post('/auth/login', { code, remember: remember.value, days: days.value })
     router.replace('/')
   } catch (e) {
-    error.value = '动态验证码错误，请重试'
+    error.value = bound.value ? '动态验证码错误，请重试' : '密码错误，请重试'
     codes.value = ['', '', '', '', '', '']
     nextTick(() => refs[0]?.focus?.())
   } finally {
@@ -102,6 +103,7 @@ onMounted(async () => {
   try {
     const conf = await http.get('/auth/theme')
     applyTheme(conf.theme)
+    bound.value = !!conf.bound
     if (conf.auto_login_days) days.value = conf.auto_login_days
   } catch { /* 忽略 */ }
   try {

@@ -56,6 +56,7 @@ def theme():
     return {
         "theme": SysConfig.get_value("app.theme", "system"),
         "auto_login_days": _auto_days(),
+        "bound": bool(SysConfig.get_value("app.login_secret", "")),
     }
 
 
@@ -77,9 +78,10 @@ def login(payload: dict = Body(...), response: Response = None):
             ok = verify_totp(decrypt_secret(encrypted), code)
         else:
             ok = hash_password(code) == SysConfig.get_value(
-                "app.login_password", "")
+                "app.login_password", hash_password("123456"))
         if not ok:
-            raise HTTPException(401, "动态验证码错误，请重试")
+            raise HTTPException(401, "动态验证码错误，请重试" if encrypted
+                                else "密码错误，请重试")
 
         days = max(1, min(int(payload.get("days") or _auto_days()), 7))
         if payload.get("remember", True):
