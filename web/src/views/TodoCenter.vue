@@ -1,52 +1,47 @@
 <template>
   <div class="page">
     <div class="card-row">
-      <div class="stat-card" :class="{ clickable: true, dim: level && level !== '' }"
-           @click="setLevel('')">
+      <div class="stat-card" :class="{ clickable: true, dim: source && source !== '' }"
+           @click="setSource('')">
         <div class="label">待办总数</div>
         <div class="num" style="color:#409eff">{{ stats.todo_total || 0 }}</div>
         <div class="sub">当前需要处理的事项</div>
       </div>
-      <div class="stat-card clickable" @click="setLevel('red')">
-        <div class="label">逾期 / 超期</div>
-        <div class="num" style="color:#f56c6c">{{ stats.level_red || 0 }}</div>
-        <div class="sub">红色 · 需立即处理</div>
+      <div class="stat-card clickable" @click="setSource('contract')">
+        <div class="label">临期/逾期合同节点</div>
+        <div class="num" style="color:#e6a23c">{{ stats.due_nodes || 0 }}</div>
+        <div class="sub">阈值内到期及已逾期</div>
       </div>
-      <div class="stat-card clickable" @click="setLevel('yellow')">
-        <div class="label">临期提醒</div>
-        <div class="num" style="color:#e6a23c">{{ stats.level_yellow || 0 }}</div>
-        <div class="sub">黄色 · 阈值内到期</div>
+      <div class="stat-card clickable" @click="setSource('anomaly')">
+        <div class="label">未闭环异常</div>
+        <div class="num" style="color:#f56c6c">{{ stats.open_anomalies || 0 }}</div>
+        <div class="sub">未处理 + 处理中</div>
       </div>
-      <div class="stat-card clickable" @click="setLevel('green')">
-        <div class="label">正常关注</div>
-        <div class="num" style="color:#67c23a">{{ stats.level_green || 0 }}</div>
-        <div class="sub">绿色 · 期限尚远</div>
+      <div class="stat-card clickable" @click="setSource('task')">
+        <div class="label">处理中任务</div>
+        <div class="num" style="color:#909399">{{ stats.processing_tasks || 0 }}</div>
+        <div class="sub">待处理 + 处理中</div>
       </div>
       <div class="stat-card">
         <div class="label">本月新增异常</div>
-        <div class="num" style="color:#909399">{{ stats.month_anomalies || 0 }}</div>
+        <div class="num" style="color:#67c23a">{{ stats.month_anomalies || 0 }}</div>
         <div class="sub">仅统计本月报修</div>
       </div>
     </div>
 
     <div class="toolbar" style="margin-top:4px">
-      <el-select v-model="source" clearable placeholder="全部来源" style="width:130px">
-        <el-option label="合同到期" value="contract_expire" />
-        <el-option label="履约节点" value="contract" />
+      <el-select v-model="source" clearable placeholder="全部来源" style="width:130px"
+                 @change="() => {}">
+        <el-option label="合同管理" value="contract" />
         <el-option label="异常管理" value="anomaly" />
         <el-option label="任务管理" value="task" />
       </el-select>
-      <el-select v-model="level" clearable placeholder="全部分级" style="width:130px">
-        <el-option label="红色 · 逾期超期" value="red" />
-        <el-option label="黄色 · 临期" value="yellow" />
-        <el-option label="绿色 · 正常" value="green" />
-      </el-select>
-      <el-input v-model="q" placeholder="搜索标题/负责人/组织" clearable
+      <el-input v-model="q" placeholder="搜索标题/负责人/组织/编号" clearable
                 style="width:260px">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
       <span style="color:var(--app-text-sub);font-size:13px">
-        待办提前 {{ threshold }} 天纳入 · 异常超期 {{ overdueDays }} 天（系统设置可调）
+        待办提前 {{ threshold }} 天纳入（系统设置可调）
       </span>
       <div class="grow" />
       <el-button :icon="Refresh" @click="load">刷新</el-button>
@@ -56,13 +51,6 @@
       <el-table :data="filtered" height="100%" stripe highlight-current-row
                 :cell-style="cellStyle" @row-dblclick="openItem"
                 @row-contextmenu="onRowContext">
-        <el-table-column label="分级" width="92" align="center">
-          <template #default="{ row }">
-            <el-tag size="small" :type="levelType(row.level)" effect="dark">
-              {{ levelLabel(row.level) }}
-            </el-tag>
-          </template>
-        </el-table-column>
         <el-table-column label="来源" width="100">
           <template #default="{ row }">
             <el-tag size="small" :type="tagType(row.source_key)">
@@ -71,20 +59,22 @@
           </template>
         </el-table-column>
         <el-table-column prop="title" label="待办名称" min-width="240" show-overflow-tooltip />
-        <el-table-column prop="type" label="类型" width="100" />
+        <el-table-column prop="type" label="类型" width="110" />
         <el-table-column prop="owner" label="责任人" width="100" />
         <el-table-column prop="org" label="组织/客户" width="150" show-overflow-tooltip />
         <el-table-column prop="time" label="时间" width="150" />
-        <el-table-column label="剩余/超期" width="110">
+        <el-table-column label="剩余/逾期" width="110">
           <template #default="{ row }">
-            <span :style="{ color: levelColor(row.level) }">
-              {{ dayText(row) }}
+            <span v-if="row.days === null || row.days === undefined">-</span>
+            <span v-else :style="{ color: row.days < 0 ? '#f56c6c' : '#e6a23c' }">
+              {{ row.days < 0 ? `逾期 ${-row.days} 天` : `剩 ${row.days} 天` }}
             </span>
           </template>
         </el-table-column>
         <el-table-column label="闹铃" width="70" align="center">
           <template #default="{ row }">{{ row.remind ? '🔔' : '—' }}</template>
         </el-table-column>
+        <el-table-column prop="code" label="编号" width="140" show-overflow-tooltip />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">{{ statusLabel(row.source_key, row.status) }}</template>
         </el-table-column>
@@ -125,9 +115,7 @@ import CrudEditor from './CrudEditor.vue'
 const items = ref([])
 const stats = ref({})
 const threshold = ref(3)
-const overdueDays = ref(3)
 const source = ref('')
-const level = ref('')
 const q = ref('')
 const editorVisible = ref(false)
 const editorModule = ref('')
@@ -144,49 +132,24 @@ const COLORS = [
 ]
 const ctx = reactive({ visible: false, x: 0, y: 0, row: null })
 
-const SOURCE_LABELS = {
-  contract_expire: '合同到期', contract: '履约节点',
-  anomaly: '异常管理', task: '任务管理'
-}
-const SOURCE_MODULES = {
-  contract_expire: 'contract', contract: 'contract_node',
-  anomaly: 'anomaly', task: 'task'
-}
+const SOURCE_LABELS = { contract: '合同管理', anomaly: '异常管理', task: '任务管理' }
+const SOURCE_MODULES = { contract: 'contract_node', anomaly: 'anomaly', task: 'task' }
 const STATUS = {
-  contract_expire: { normal: '正常', expired: '已到期', terminated: '已终止' },
   contract: { not_due: '未到期', pending: '待完成', completed: '已完成' },
   anomaly: { open: '未处理', processing: '处理中', done: '已完成' },
   task: { open: '未处理', processing: '处理中', done: '已完成' }
 }
-const TAG_TYPES = {
-  contract_expire: 'success', contract: 'primary',
-  anomaly: 'danger', task: 'warning'
-}
-const LEVEL_TYPES = { red: 'danger', yellow: 'warning', green: 'success' }
-const LEVEL_LABELS = { red: '红·逾期', yellow: '黄·临期', green: '绿·正常' }
-const LEVEL_COLORS = { red: '#f56c6c', yellow: '#e6a23c', green: '#67c23a' }
+const TAG_TYPES = { contract: 'primary', anomaly: 'danger', task: 'warning' }
 
 const sourceLabel = k => SOURCE_LABELS[k] || k
 const tagType = k => TAG_TYPES[k] || 'info'
 const statusLabel = (k, s) => (STATUS[k] || {})[s] || s
-const levelType = l => LEVEL_TYPES[l] || 'info'
-const levelLabel = l => LEVEL_LABELS[l] || l
-const levelColor = l => LEVEL_COLORS[l] || '#909399'
-
-function dayText(row) {
-  const d = row.days
-  if (d === null || d === undefined) return '-'
-  if (row.level === 'red') return `逾期 ${-d} 天`
-  if (row.level === 'yellow') return d === 0 ? '今天到期' : `剩 ${d} 天`
-  return `剩 ${d} 天`
-}
 
 const filtered = computed(() => items.value.filter((it) => {
   if (source.value && it.source_key !== source.value) return false
-  if (level.value && it.level !== level.value) return false
   const kw = q.value.trim()
   if (!kw) return true
-  return [it.title, it.owner, it.org, it.type]
+  return [it.title, it.owner, it.org, it.code, it.type]
     .some(v => String(v || '').includes(kw))
 }))
 
@@ -196,8 +159,8 @@ function cellStyle({ row }) {
   return c ? { background: c.bg } : {}
 }
 
-function setLevel(key) {
-  level.value = key || ''
+function setSource(key) {
+  source.value = key || ''
 }
 
 async function load() {
@@ -205,7 +168,6 @@ async function load() {
   items.value = data.items
   stats.value = data.stats
   threshold.value = data.threshold
-  overdueDays.value = data.overdue_days || 3
 }
 
 async function openItem(row) {
@@ -241,6 +203,7 @@ async function setMark(color) {
   if (!row) return
   const moduleKey = SOURCE_MODULES[row.source_key]
   await http.post(`/data/${moduleKey}/${row.id}/mark`, { color })
+  // 同时改本地对象，el-table 才会立刻重算行样式
   row._mark = color
   marks[row.key] = color
 }
@@ -270,4 +233,5 @@ onBeforeUnmount(() => window.removeEventListener('click', closeCtx))
 }
 .ctx-item:hover { background: var(--app-panel-2); }
 .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+:deep(.marked-row) { background: #fdf6ec !important; }
 </style>

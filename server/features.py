@@ -22,7 +22,6 @@ SETTING_KEYS = [
 # ---------- 待办 ----------
 # 待办来源 → 实际业务模块（行标记存在该模块名下的记录 id 上）
 TODO_SOURCE_MODULE = {
-    "contract_expire": "contract",
     "contract": "contract_node",
     "anomaly": "anomaly",
     "task": "task",
@@ -35,8 +34,8 @@ def _item(it) -> dict:
         "key": f"{it['source_key']}:{obj.id}", "source_key": it["source_key"],
         "id": obj.id, "title": it["title"], "type": it["type"],
         "owner": it["owner"], "org": it["org"], "time": it["time"],
-        "days": it["days"], "level": it["level"], "status": it["status"],
-        "remind": it["remind"], "code": it["code"], "_mark": "",
+        "days": it["days"], "status": it["status"], "remind": it["remind"],
+        "code": it["code"], "_mark": "",
     }
 
 
@@ -47,8 +46,7 @@ def todo_list(threshold: int = 0):
             threshold = int(SysConfig.get_value("todo.threshold_days", "3") or 3)
         except ValueError:
             threshold = 3
-    raw_items = todo.build_todo_items(threshold)
-    items = [_item(i) for i in raw_items]
+    items = [_item(i) for i in todo.build_todo_items(threshold)]
 
     # 补齐行标记：待办里的记录来自不同模块，按模块批量查一次。
     # 同时兼容旧版把标记存在 "todo:<来源>" 名下的数据。
@@ -65,8 +63,8 @@ def todo_list(threshold: int = 0):
     for it in items:
         it["_mark"] = marks.get(it["key"], "")
 
-    return {"threshold": threshold, "overdue_days": todo.ANOMALY_OVERDUE_DAYS,
-            "stats": todo.stats(threshold, raw_items), "items": items}
+    return {"threshold": threshold, "stats": todo.stats(threshold),
+            "items": items}
 
 
 # ---------- 操作日志 ----------

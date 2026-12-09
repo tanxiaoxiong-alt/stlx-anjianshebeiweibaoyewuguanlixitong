@@ -110,14 +110,7 @@ def complete_todo(payload: dict = Body(...)):
         rid = int(payload.get("id") or 0)
     except (TypeError, ValueError):
         rid = 0
-    if source == "contract_expire":
-        rec = Contract.get_or_none(Contract.id == rid)
-        if not rec:
-            raise HTTPException(404, "合同不存在")
-        rec.status = "expired"
-        rec.save()
-        helpers.log_op("contract", "done", "contract", rec.id, "待办到期标记完成")
-    elif source == "contract":
+    if source == "contract":
         node = ContractNode.get_or_none(ContractNode.id == rid)
         if not node:
             raise HTTPException(404, "节点不存在")
